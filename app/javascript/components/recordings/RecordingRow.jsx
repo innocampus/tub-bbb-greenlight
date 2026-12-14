@@ -15,12 +15,12 @@
 // with Greenlight; if not, see <http://www.gnu.org/licenses/>.
 
 import {
-  VideoCameraIcon, TrashIcon, PencilSquareIcon, ClipboardDocumentIcon, QuestionMarkCircleIcon,
+  VideoCameraIcon, TrashIcon, PencilSquareIcon, QuestionMarkCircleIcon,
 } from '@heroicons/react/24/outline';
 import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import {
-  Button, Stack, Dropdown,
+  Stack, Dropdown,
 } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
@@ -31,9 +31,8 @@ import UpdateRecordingForm from './forms/UpdateRecordingForm';
 import DeleteRecordingForm from './forms/DeleteRecordingForm';
 import Modal from '../shared_components/modals/Modal';
 import { localizeDateTimeString } from '../../helpers/DateTimeHelper';
-import useRedirectRecordingUrl from '../../hooks/mutations/recordings/useRedirectRecordingUrl';
 import SimpleSelect from '../shared_components/utilities/SimpleSelect';
-import CopyRecordingPopover from './CopyRecordingPopover';
+import RecordingFormats from './RecordingFormats';
 
 // TODO: Amir - Refactor this.
 export default function RecordingRow({
@@ -45,10 +44,8 @@ export default function RecordingRow({
   const [isEditing, setIsEditing] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [display, setDisplay] = useState('invisible');
-  const [showCopyPopover, setShowCopyPopover] = useState(false);
 
   const currentUser = useAuth();
-  const redirectRecordingUrl = useRedirectRecordingUrl();
   const allowedVisibilities = JSON.parse(currentUser.permissions?.AccessToVisibilities);
 
   const localizedTime = localizeDateTimeString(recording?.recorded_at, currentUser?.language);
@@ -71,6 +68,14 @@ export default function RecordingRow({
       </Popover.Body>
     </Popover>
   );
+
+  // The rename pencil stays with the last character of the name, so it never wraps to a line of
+  // its own and a long name can still break before it.
+  const nameCharacters = 'Segmenter' in Intl
+    ? Array.from(new Intl.Segmenter().segment(recording.name), ({ segment }) => segment)
+    : Array.from(recording.name);
+  const nameTail = nameCharacters.pop() ?? '';
+  const nameHead = nameCharacters.join('');
 
   return (
     <tr
@@ -98,14 +103,17 @@ export default function RecordingRow({
                 !isEditing
                 && (
                 <>
-                  { recording.name }
-                  <PencilSquareIcon
-                    role="button"
-                    aria-hidden="true"
-                    onClick={() => !isUpdating && setIsEditing(true)}
-                    onBlur={() => setIsEditing(false)}
-                    className={`hi-s text-muted ms-1 mb-1 ${display}`}
-                  />
+                  { nameHead }
+                  <span className="text-nowrap">
+                    { nameTail }
+                    <PencilSquareIcon
+                      role="button"
+                      aria-hidden="true"
+                      onClick={() => !isUpdating && setIsEditing(true)}
+                      onBlur={() => setIsEditing(false)}
+                      className={`hi-s text-muted ms-1 mb-1 ${display}`}
+                    />
+                  </span>
                 </>
                 )
               }
@@ -118,9 +126,9 @@ export default function RecordingRow({
           </Stack>
         </Stack>
       </td>
-      <td className="border-0"> {t('recording.length_in_minutes', { recording })} </td>
-      <td className="border-0"> {recording.participants} </td>
-      <td className="border-0">
+      <td className="border-0" data-label={t('recording.length')}> {t('recording.length_in_minutes', { recording })} </td>
+      <td className="border-0" data-label={t('recording.users')}> {recording.participants} </td>
+      <td className="border-0" data-label={t('recording.visibility')}>
         <SimpleSelect
           defaultValue={recording.visibility}
           dropUp={dropUp}
@@ -211,38 +219,13 @@ export default function RecordingRow({
           )}
         </SimpleSelect>
       </td>
-      <td className="border-0">
-        {recording?.visibility !== 'Unpublished' && formats.map((format) => (
-          <Button
-            onClick={() => redirectRecordingUrl.mutate({ record_id: recording.record_id, format: format.recording_type })}
-            className={`btn-sm rounded-pill me-1 mt-1 border-0 btn-format-${format.recording_type.toLowerCase()}`}
-            key={`${format.recording_type}-${format.url}`}
-          >
-            {format.recording_type}
-          </Button>
-        ))}
+      <td className="border-0" data-label={t('recording.formats')}>
+        {recording?.visibility !== 'Unpublished' && (
+          <RecordingFormats recordId={recording.record_id} formats={formats} />
+        )}
       </td>
-      <td className="border-start-0">
+      <td className="border-start-0 cell-actions">
         <Stack direction="horizontal" className="float-end recordings-icons">
-          { recording?.visibility !== 'Unpublished' && (
-            <OverlayTrigger
-              trigger="click"
-              show={showCopyPopover}
-              onToggle={(show) => setShowCopyPopover(show)}
-              rootClose
-              overlay={(
-                <CopyRecordingPopover
-                  recording={recording}
-                  formats={formats}
-                  onCopied={() => setShowCopyPopover(false)}
-                />
-              )}
-            >
-              <Button variant="icon" className="mt-1 me-3" title={t('recording.copy_recording_urls')}>
-                <ClipboardDocumentIcon className="hi-s text-muted" />
-              </Button>
-            </OverlayTrigger>
-          )}
           <Modal
             modalButton={<Dropdown.Item className="btn btn-icon"><TrashIcon className="hi-s me-2" title={t('delete')} /></Dropdown.Item>}
             body={(
